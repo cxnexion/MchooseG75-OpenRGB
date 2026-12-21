@@ -9,6 +9,7 @@ This module adds full native built-in controller support for the **MCHOSE G75 / 
 - **Wired Mode (USB Type-C):** `VID: 0x258A`, `PID: 0x010C`
 - **Wireless Mode (2.4G Receiver):** `VID: 0x41E4`, `PID: 0x2001`
 - **Full Per-Key Addressability:** Direct per-LED color control across all 126 planar RGB channels.
+- **Wired Custom Lighting:** Selects Custom/Per-Key effect ID 21 before writing the 378-byte RGB framebuffer in a 520-byte Feature Report.
 - **75% Compact Matrix:** Standard 6-row by 16-column physical matrix mapping with individual key labels.
 - **Optimized Latency:** 520-byte single-shot HID Feature Reports in wired mode; 20-byte packet stream in 2.4G wireless mode.
 

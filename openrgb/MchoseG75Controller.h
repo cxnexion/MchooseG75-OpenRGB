@@ -74,6 +74,7 @@ private:
 
     std::mutex                            dev_mutex;
     std::chrono::steady_clock::time_point last_reconnect_time;
+    bool                                  wired_custom_mode_initialized = false;
 
     std::mutex                            update_mutex;
     std::condition_variable               update_cv;
@@ -83,6 +84,9 @@ private:
     std::vector<RGBColor>                 pending_colors;
 
     void        ReconnectLocked();
+    bool        EnsureWiredCustomModeLocked();
+    bool        ReadWiredConfigLocked(unsigned char* config);
+    bool        SendWiredFeatureReportLocked(unsigned char command, unsigned short length, const unsigned char* payload);
     void        WorkerThreadLoop();
     void        SendFrame(const std::vector<RGBColor>& colors);
     void        SetLEDsDirectWired(const std::vector<RGBColor>& colors);

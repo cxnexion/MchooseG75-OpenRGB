@@ -13,11 +13,13 @@ The MCHOSE G75 / G75 Pro keyboard uses a **Planar RGB** framebuffer across 126 L
 
 ### Wired USB Type-C Mode
 - **VID/PID:** `0x258A` / `0x010C`, Interface 1 (`Col06`, UsagePage `0xFF00`)
-- **Packet:** 520-byte HID Feature Report (`0x06`), header `06 06 00 00 01 00 80 01`, followed by R/G/B planes and 134 zero-padding bytes.
+- **Packet:** 520-byte HID Feature Report (`0x06`), header `06 06 00 00 01 00 7A 01`, followed by 378 R/G/B plane bytes and 134 zero-padding bytes. Before RGB writes, read config with `0x84` and select Custom/Per-Key effect ID 21 using lighting config command `0x04`.
+- **Linux selection:** VID/PID `0x258A:0x010C`, interface 1, Usage Page `0xFF00`; all collections share a hidraw node.
 
 ### Wireless 2.4G Receiver Mode
 - **VID/PID:** `0x41E4` / `0x2001`, Interface 1 (`Col01`, UsagePage `0xFF02`)
 - **Packet:** 27 streamed 20-byte HID Output Reports (`0x13`), header `13 02 1B <chunk_idx> 0E`, 14-byte payload, 8-bit checksum (`sum(bytes[0..18]) & 0xFF`), 5 ms inter-chunk delay.
+- **Linux selection:** Interface 1 Usage Pages `0xFF02` (output) and `0xFF04` (feature) share one hidraw node; RGB output uses 20-byte `0x13` reports via `hid_write`.
 
 ---
 
