@@ -18,8 +18,8 @@ The official vendor utility (MCHOSE HUB) is Electron-based, Windows-only, and la
 ## Features
 
 - **Dual-Mode Transport (Wired & 2.4G Wireless):**
-  - **Wired USB (`VID: 0x258A, PID: 0x010C`):** Single-shot 520-byte HID Feature Reports (`0x06`) via Interface 1 / Usage Page `0xFF00`; Linux uses the shared hidraw node.
-  - **2.4G Wireless (`VID: 0x41E4, PID: 0x2001`):** Streamed 20-byte HID Output Reports (`0x13`, 27 chunks with 8-bit checksum) via `Col01`; Linux discovers the shared hidraw node through Usage Page `0xFF02` or `0xFF04`.
+  - **Wired USB (`VID: 0x258A, PID: 0x010C`):** Live frames use the volatile `0x08` stream command in a 520-byte Feature Report via Interface 1 / Usage Page `0xFF00`; Linux uses the shared hidraw node.
+  - **2.4G Wireless (`VID: 0x41E4, PID: 0x2001`):** Streamed 20-byte HID Output Reports (`0x13`, 27 chunks with 8-bit checksum and 1 ms inter-chunk delay) via `Col01`; Linux discovers the shared hidraw node through Usage Page `0xFF02` or `0xFF04`.
 - **Per-Key Planar RGB Engine:** Full addressability over all 126 LED channels (126 R + 126 G + 126 B = 378 bytes).
 - **Lighting-Only Protocol:** Writes the volatile RGB framebuffer and selects Custom mode through lighting configuration only; never sends keymap or flash-remapping commands.
 - **Native OpenRGB Integration:** Integrates with OpenRGB's `ResourceManager` for Direct Mode, Static Mode, custom profiles, and effects plugins.
@@ -56,7 +56,7 @@ Requires CMake 3.14+, a C++17 compiler, Qt 5 or Qt 6 (`Core`, `Gui`, `Widgets`),
 
 ### Hardware Protocol & Matrix Layout (6 Rows × 16 Cols)
 
-- **Wired Feature Report (`0x06`, 520 bytes):** `06 06 00 00 01 00 7A 01` + R(126) + G(126) + B(126) + zero padding(134). The driver reads config with command `0x84` and selects Custom/Per-Key effect ID 21 with command `0x04` before sending this framebuffer.
+- **Wired live Feature Report (`0x06`, 520 bytes):** `06 08 00 00 01 00 7A 01` + interleaved RGB(378) + zero padding(134). Custom/Per-Key effect ID 21 is selected once during connection setup; the persistent `0x06` static-colour command is not used for live frames.
 - **Wireless Output Report (`0x13`, 20 bytes × 27 chunks):** `13 02 1B <chunk> 0E` + payload(14) + `sum(bytes[0..18]) & 0xFF`.
 
 | Row \ Col | Col 0 | Col 1 | Col 2 | Col 3 | Col 4 | Col 5 | Col 6 | Col 7 | Col 8 | Col 9 | Col 10 | Col 11 | Col 12 | Col 13 | Col 14 | Col 15 |

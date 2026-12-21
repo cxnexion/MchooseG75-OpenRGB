@@ -18,7 +18,7 @@ namespace
 constexpr unsigned char MCHOSE_G75_REPORT_ID       = 0x06;
 constexpr unsigned char MCHOSE_G75_WRITE_CONFIG    = 0x04;
 constexpr unsigned char MCHOSE_G75_READ_CONFIG     = 0x84;
-constexpr unsigned char MCHOSE_G75_WRITE_PERKEY    = 0x06;
+constexpr unsigned char MCHOSE_G75_STREAM_FRAME    = 0x08;
 constexpr unsigned char MCHOSE_G75_CUSTOM_MODE     = 21;
 constexpr unsigned char MCHOSE_G75_WIRELESS_REPORT_ID = 0x13;
 constexpr size_t        MCHOSE_G75_CONFIG_SIZE     = 128;
@@ -150,6 +150,17 @@ void MchoseG75Controller::PackPlanarRGB(const std::vector<RGBColor>& colors, uns
     }
 }
 
+void MchoseG75Controller::PackInterleavedRGB(const std::vector<RGBColor>& colors, unsigned char* dst)
+{
+    size_t count = std::min(colors.size(), MCHOSE_G75_LEDS_COUNT);
+    for(size_t i = 0; i < count; ++i)
+    {
+        dst[3 * i]     = RGBGetRValue(colors[i]);
+        dst[3 * i + 1] = RGBGetGValue(colors[i]);
+        dst[3 * i + 2] = RGBGetBValue(colors[i]);
+    }
+}
+
 void MchoseG75Controller::Reconnect()
 {
     std::lock_guard<std::mutex> lock(dev_mutex);
@@ -173,6 +184,7 @@ void MchoseG75Controller::ReconnectLocked()
         if(mode == MCHOSE_G75_MODE_WIRED)
         {
             wired_custom_mode_initialized = false;
+            wired_mode_initialization_attempted = false;
         }
     }
 
@@ -186,6 +198,7 @@ void MchoseG75Controller::ReconnectLocked()
             if(mode == MCHOSE_G75_MODE_WIRED)
             {
                 wired_custom_mode_initialized = false;
+                wired_mode_initialization_attempted = false;
             }
             return;
         }
@@ -209,6 +222,7 @@ void MchoseG75Controller::ReconnectLocked()
                 if(mode == MCHOSE_G75_MODE_WIRED)
                 {
                     wired_custom_mode_initialized = false;
+                    wired_mode_initialization_attempted = false;
                 }
                 break;
             }
@@ -262,13 +276,27 @@ void MchoseG75Controller::SetLEDsDirect(const std::vector<RGBColor>& colors)
 
 void MchoseG75Controller::WorkerThreadLoop()
 {
-    // Keep wired feature writes at the reference implementation's 400ms settle interval.
-    // Wireless frames already require 5ms between each of their 27 report chunks.
+    // The wired streaming path is safe at the measured 46ms frame interval.
+    // Keep the receiver's conservative frame interval while its link-specific
+    // throughput has not been measured for this VID/PID.
     const auto min_interval = (mode == MCHOSE_G75_MODE_WIRED)
-        ? std::chrono::milliseconds(400)
+        ? std::chrono::milliseconds(46)
         : std::chrono::milliseconds(150);
 
     auto last_send_time = std::chrono::steady_clock::now() - min_interval;
+
+    if(mode == MCHOSE_G75_MODE_WIRED)
+    {
+        std::lock_guard<std::mutex> lock(dev_mutex);
+        if(!dev)
+        {
+            ReconnectLocked();
+        }
+        if(dev)
+        {
+            EnsureWiredCustomModeLocked();
+        }
+    }
 
     while(!stop_thread)
     {
@@ -304,8 +332,26 @@ void MchoseG75Controller::WorkerThreadLoop()
 
         if(!colors_to_send.empty() && !stop_thread)
         {
-            SendFrame(colors_to_send);
-            last_send_time = std::chrono::steady_clock::now();
+            bool frame_ready = true;
+            if(mode == MCHOSE_G75_MODE_WIRED)
+            {
+                std::lock_guard<std::mutex> lock(dev_mutex);
+                if(!dev)
+                {
+                    ReconnectLocked();
+                }
+                if(dev && !wired_custom_mode_initialized)
+                {
+                    EnsureWiredCustomModeLocked();
+                }
+                frame_ready = dev && wired_custom_mode_initialized;
+            }
+
+            if(frame_ready)
+            {
+                SendFrame(colors_to_send);
+                last_send_time = std::chrono::steady_clock::now();
+            }
         }
     }
 }
@@ -325,20 +371,15 @@ void MchoseG75Controller::SendFrame(const std::vector<RGBColor>& colors)
 void MchoseG75Controller::SetLEDsDirectWired(const std::vector<RGBColor>& colors)
 {
     unsigned char rgb[MCHOSE_G75_PERKEY_SIZE] = {};
-    PackPlanarRGB(colors, rgb);
+    PackInterleavedRGB(colors, rgb);
 
     std::lock_guard<std::mutex> lock(dev_mutex);
-    if(!dev)
-    {
-        ReconnectLocked();
-    }
-
-    if(!dev || !EnsureWiredCustomModeLocked())
+    if(!dev || !wired_custom_mode_initialized)
     {
         return;
     }
 
-    if(SendWiredFeatureReportLocked(MCHOSE_G75_WRITE_PERKEY,
+    if(SendWiredFeatureReportLocked(MCHOSE_G75_STREAM_FRAME,
                                     static_cast<unsigned short>(MCHOSE_G75_PERKEY_SIZE),
                                     rgb))
     {
@@ -347,12 +388,6 @@ void MchoseG75Controller::SetLEDsDirectWired(const std::vector<RGBColor>& colors
 
     wired_custom_mode_initialized = false;
     ReconnectLocked();
-    if(dev && EnsureWiredCustomModeLocked())
-    {
-        SendWiredFeatureReportLocked(MCHOSE_G75_WRITE_PERKEY,
-                                     static_cast<unsigned short>(MCHOSE_G75_PERKEY_SIZE),
-                                     rgb);
-    }
 }
 
 bool MchoseG75Controller::ReadWiredConfigLocked(unsigned char* config)
@@ -407,6 +442,11 @@ bool MchoseG75Controller::EnsureWiredCustomModeLocked()
     {
         return true;
     }
+    if(wired_mode_initialization_attempted)
+    {
+        return false;
+    }
+    wired_mode_initialization_attempted = true;
 
     unsigned char config[MCHOSE_G75_CONFIG_SIZE];
     if(!ReadWiredConfigLocked(config) ||
@@ -428,6 +468,8 @@ bool MchoseG75Controller::EnsureWiredCustomModeLocked()
             return false;
         }
 
+        // Config writes trigger an asynchronous firmware repaint. Keep this
+        // one-time connection setup outside the frame stream and let it settle.
         std::this_thread::sleep_for(std::chrono::milliseconds(400));
 
         unsigned char verify[MCHOSE_G75_CONFIG_SIZE];
@@ -489,6 +531,9 @@ void MchoseG75Controller::SetLEDsDirectWireless(const std::vector<RGBColor>& col
             ReconnectLocked();
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        if(chunk_idx + 1 < MCHOSE_G75_WIRELESS_CHUNKS)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
     }
 }

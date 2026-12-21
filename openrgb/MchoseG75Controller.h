@@ -75,6 +75,7 @@ private:
     std::mutex                            dev_mutex;
     std::chrono::steady_clock::time_point last_reconnect_time;
     bool                                  wired_custom_mode_initialized = false;
+    bool                                  wired_mode_initialization_attempted = false;
 
     std::mutex                            update_mutex;
     std::condition_variable               update_cv;
@@ -92,4 +93,5 @@ private:
     void        SetLEDsDirectWired(const std::vector<RGBColor>& colors);
     void        SetLEDsDirectWireless(const std::vector<RGBColor>& colors);
     static void PackPlanarRGB(const std::vector<RGBColor>& colors, unsigned char* dst);
+    static void PackInterleavedRGB(const std::vector<RGBColor>& colors, unsigned char* dst);
 };

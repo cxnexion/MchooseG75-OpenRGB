@@ -11,7 +11,7 @@ This module adds full native built-in controller support for the **MCHOSE G75 / 
 - **Full Per-Key Addressability:** Direct per-LED color control across all 126 planar RGB channels.
 - **Wired Custom Lighting:** Selects Custom/Per-Key effect ID 21 before writing the 378-byte RGB framebuffer in a 520-byte Feature Report.
 - **75% Compact Matrix:** Standard 6-row by 16-column physical matrix mapping with individual key labels.
-- **Optimized Latency:** 520-byte single-shot HID Feature Reports in wired mode; 20-byte packet stream in 2.4G wireless mode.
+- **Volatile Live Streaming:** Wired animation frames use the `0x08` stream command with interleaved RGB; the persistent `0x06` static-colour command is reserved from the frame loop. Wireless updates use 20-byte `0x13` reports.
 
 ---
 
